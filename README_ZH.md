@@ -17,13 +17,64 @@ LSPrivilege-Quest 是一款面向 Quest 的模块化内核临时提权工具，�
 
 两个后端分别在独立的 PRIV1 v2 route 段携带完整内核配置（`route.dirty_frag`、`route.cve_2026_143466`）。内置资源按“方案 + 内核大版本号”绑定，例如 `assets/dirty_frag/5.10/`、`assets/uar143466/5.10/`，同一 5.10 内核共用同一套模块与 `ksud`。当前 Dirty Frag 配置使用 `match { kernel_version = "5.10.240" }`，因此同一内核号但 `-g...` 后缀不同也能匹配；UAR 配置以内部 ROM 构建号为依据（`match { build_id = "52345320035400520" uname_exact = "5.10.240-g55be3759aea4" }`），id/文件名使用该内部号（例如 `uar143466-quest3-52345320035400520`），因为其偏移参数与具体构建绑定。exploit 本体资源（`ksud`、`dirty_frag.ko`、`root_payload` 等）按内核版本系列（如 `5.10`）放在 `assets/<方案>/<版本>/` 下选择。
 
-## 使用方式
+## 使用方式（Quest 3 + SukiSU-Nova）
 
-1. 安装 [KernelSU](https://github.com/tiann/KernelSU) 项目提供的 APK（目前仅支持 KernelSU 项目）。
-2. 安装并打开 LSPrivilege-Quest APK。
-3. 选择利用方案（或保持自动），点击 **执行**。
+> **先看这里：**
+> - 这台 Quest 3（内核 `5.10.252-g3da587732ff5`，build `53145330037100520`）使用 **SukiSU-Nova v3.0.0** 管理器。
+> - **每次设备重启后 root 都会失效**，重新执行一次[重启后重新 root](#重启后重新-root每次重启后做一次)即可。
+> - 首次需要安装：SukiSU-Nova v3.0.0、本 fork 的最新 LSPrivilege-Quest APK、Shizuku。
 
-Dirty Frag 从 App UID 运行，不需要 Shizuku。CVE-2026-143466 需要具备 tracefs 访问权限的 shell UID 进程；请启用 Shizuku，通过 ADB 启动并在 LSPrivilege-Quest 状态卡片中授权。
+当前内核使用 UAR（`cve_2026_143466`）方案。它需要 shell 身份（uid 2000）访问 tracefs，因此要通过 **Shizuku** 运行；取得 root 后由 App 内置的 `ksud late-load --kmi quest3su` 加载匹配当前内核的 `quest3su.ko`，并交接给 SukiSU-Nova。
+
+### 首次准备（只做一次）
+
+1. 安装 **SukiSU-Nova v3.0.0** 管理器 APK（包名 `com.sukisu.nova`）：
+   下载官方 Release 的 `SukiSU_Nova_v3.0.0_35000-arm64-v8a-release.apk`：
+   https://github.com/SukiSU-Nova/SukiSU-Nova/releases/tag/v3.0.0
+   ```bash
+   adb install -r SukiSU_Nova_v3.0.0_35000-arm64-v8a-release.apk
+   ```
+2. 安装 **本 fork 的最新 LSPrivilege-Quest APK**（已内置当前内核的 profile、修复后的原生库，以及内置匹配 `quest3su.ko` 的 SukiSU-Nova 版 `ksud`）：
+   下载：https://github.com/Rhodestexas/LSPrivilege-Quest/releases/tag/pre-release （文件 `LSPrivilege-release.apk`）
+   ```bash
+   adb install -r LSPrivilege-release.apk
+   ```
+   > 如果头显里装的是旧版 LSPrivilege-Quest，必须覆盖安装这个 APK；旧版里的 `ksud` 无法加载 SukiSU-Nova。
+3. 安装 **Shizuku**（包名 `moe.shizuku.privileged.api`）：
+   https://github.com/RikkaApps/Shizuku/releases
+4. 确认 Quest 3 已开启开发者模式与 USB 调试。
+
+### 重启后重新 root（每次重启后做一次）
+
+1. 用数据线把 Quest 3 连到电脑，确认 ADB 能识别：
+   ```bash
+   adb devices
+   ```
+2. 启动 Shizuku 服务（设备重启后 Shizuku 会停止，必须重新启动）：
+   ```bash
+   adb shell sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh
+   ```
+   如果提示脚本不存在，先在头显中打开 Shizuku App，按界面提示启动（可用无线调试），然后再回到 LSPrivilege。
+3. 在头显里打开 **LSPrivilege**，检查以下项目：
+   - 内核显示 `5.10.252-g3da587732ff5`，状态显示 **配置已就绪** 或 **Shizuku 已就绪**；
+   - `利用方案`：选 **UAR-Quest3 (CVE-2026-143466)**（保持“自动”也可以）；
+   - `通过 Shizuku 执行`：打开；如果提示未授权，按弹窗授予 Shizuku 权限；
+   - `根管理器`：保持 **自动（推荐）**（会自动识别 SukiSU-Nova）。
+4. 点击 **执行**，等待完成（日志中会出现 `kernelsu.ko loaded successfully` / `root handoff complete`）。执行过程中不要锁屏或关闭 App。
+5. 打开头显里的 **SukiSU-Nova** 管理器，确认已激活（内核版本应显示 `30201`）。第一次使用时，在管理器里给需要 root 的应用授权。
+6. 需要时可在电脑上验证：
+   ```bash
+   adb shell su -c id
+   ```
+   看到 `uid=0(root)` 即成功（首次请求 root 时可能需要在头显的 SukiSU-Nova 弹窗里允许）。
+
+### 注意事项
+
+- **重启后 root 消失是正常的**：这是 LKM 临时 root，不是永久刷入内核。重新执行上面的步骤即可，APK 无需重装；已安装的模块和 `/data/adb` 下的授权记录会保留。
+- 同一个开机周期内已经加载成功后，不要重复执行 UAR。
+- 如果 Shizuku 未启动，App 会提示“Shizuku 未就绪，请点击状态卡启动或授权”。
+- 设备系统升级后，`uname -r` 或 build 号会变化，当前 profile 和 `quest3su.ko` 会失效，需要重新生成 profile 并构建匹配的模块。
+- 备选：不用 App 时，也可以按下方“命令行工具”通过 `adb shell` 手动运行 `liblsprivilege.so`，前提是 profile、`root_payload`、`ksu_kmi` 和内置新版 `quest3su.ko` 的 `ksud` 都已放到工作目录。
 
 ## 添加内核配置
 
@@ -40,7 +91,7 @@ App 在 profile-core 中解析同一份 HOCON 并以 PRIV1 v2 传给原生进程
 <details>
 <summary>使用导出的配置运行原生程序</summary>
 
-需要 Android NDK、`make`、Gradle 和 ADB。UAR 后端还需要把 `root_payload`、`ksud`、`ksu_kmi` 推入同一工作目录下的 `uar143466/`；Dirty Frag 建议直接通过 App 运行（由 App 创建 XFRM transform 并准备资源）。
+需要 Android NDK、`make`、Gradle 和 ADB。UAR 后端还需要把 `root_payload`、`ksud`、`ksu_kmi` 推入同一工作目录下的 `uar143466/`：它们来自新版 APK 的 `assets/uar143466/5.10/`（`root_payload`、`ksud`、`kmi`，`kmi` 改名为 `ksu_kmi`），其中 `ksud` 必须是内置匹配 `quest3su.ko` 的 SukiSU-Nova 版本。Dirty Frag 建议直接通过 App 运行（由 App 创建 XFRM transform 并准备资源）。
 
 ```sh
 python3 build.py userspace

@@ -1,6 +1,8 @@
 # LSPrivilege-Quest
 
-[中文](README_ZH.md)
+[中文](README_ZH.md) — **中文用户请看这里**，包含 Quest 3 重启后重新 root 的完整操作步骤。
+
+> **After every reboot (TL;DR):** connect ADB → start Shizuku → open LSPrivilege, run **UAR-Quest3 (CVE-2026-143466)** via Shizuku → open SukiSU-Nova to confirm it is active. Details below.
 
 LSPrivilege-Quest is an Quest kernel privilege-escalation app for gaining temporary root on supported kernels and handing off to KernelSU. Kernel-dependent addresses, offsets, slab geometry, event IDs and route tuning are loaded at runtime from HOCON profiles resolved into PRIV1 v2 binary sections; the native runtime contains no compiled-in target addresses.
 
@@ -17,13 +19,40 @@ This fork currently maintains Quest 3 / Quest 3S (untested) devices only. For ot
 
 Both backends carry their complete kernel configuration in their own PRIV1 v2 route section (`route.dirty_frag` and `route.cve_2026_143466`). Bundled artifacts are bound to the scheme and kernel major.minor series, for example `assets/dirty_frag/5.10/` and `assets/uar143466/5.10/`; every 5.10 kernel shares the same module/ksud set. The bundled Dirty Frag profile matches `kernel_version = "5.10.240"`, so it applies to that kernel number regardless of the `-g...` suffix. The UAR profiles are keyed by the internal ROM build id (`match { build_id = "52345320035400520" uname_exact = "5.10.240-g55be3759aea4" }`) and use that build id in their id/file name (for example `uar143466-quest3-52345320035400520`), because their offsets are build-specific. Exploit core assets (`ksud`, `dirty_frag.ko`, `root_payload`, etc.) are selected by kernel version series (`5.10`) under `assets/<scheme>/<version>/`.
 
-## Use the app
+## Use the app (Quest 3 + SukiSU-Nova)
 
-1. Install the APK provided by the [KernelSU](https://github.com/tiann/KernelSU) project (only the KernelSU project is supported).
-2. Install the LSPrivilege-Quest APK and open it.
-3. Choose the strategy (or leave automatic), then tap **Run**.
+Tested device: Quest 3, kernel `5.10.252-g3da587732ff5`, build `53145330037100520`, root manager **SukiSU-Nova v3.0.0** (`com.sukisu.nova`).
 
-Dirty Frag runs from the app UID and needs no Shizuku. CVE-2026-143466 requires a shell-UID process with tracefs access; enable Shizuku, start it over ADB, and grant access from LSPrivilege-Quest's status card.
+Root is a late-loaded LKM and **disappears on every reboot**. `/data/adb` data (modules, grants) survives; only the kernel module has to be loaded again.
+
+### One-time setup
+
+1. Install **SukiSU-Nova v3.0.0** (`com.sukisu.nova`): download `SukiSU_Nova_v3.0.0_35000-arm64-v8a-release.apk` from https://github.com/SukiSU-Nova/SukiSU-Nova/releases/tag/v3.0.0 and run `adb install -r <apk>`.
+2. Install the latest APK from this fork's pre-release: https://github.com/Rhodestexas/LSPrivilege-Quest/releases/tag/pre-release (`LSPrivilege-release.apk`). It bundles the current-kernel profile, the fixed native runtime, and the SukiSU-Nova `ksud` with the matching `quest3su.ko`. Old APKs carry an incompatible `ksud`.
+3. Install **Shizuku** (`moe.shizuku.privileged.api`) from https://github.com/RikkaApps/Shizuku/releases .
+4. Enable Developer Mode and USB debugging on the Quest 3.
+
+### After every reboot
+
+1. Connect the Quest 3 to a computer and check `adb devices`.
+2. Start Shizuku (it stops when the device reboots):
+   ```bash
+   adb shell sh /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh
+   ```
+   If the script is missing, open the Shizuku app once and start it (wireless debugging works).
+3. Open **LSPrivilege** in the headset and verify:
+   - kernel `5.10.252-g3da587732ff5`;
+   - strategy: **UAR-Quest3 (CVE-2026-143466)** (or keep Auto);
+   - **Run via Shizuku** enabled and status **Shizuku ready** (grant permission when prompted);
+   - root manager: **Auto (recommended)** — it detects SukiSU-Nova automatically.
+4. Tap **Run** and wait for `kernelsu.ko loaded successfully` / `root handoff complete`.
+5. Open **SukiSU-Nova**, confirm it is active (kernel version `30201`), and grant root to your apps.
+6. Optional check: `adb shell su -c id` should print `uid=0(root)`.
+
+Notes:
+- Do not run the exploit again after a successful load in the same boot.
+- CVE-2026-143466 needs Shizuku because tracefs requires a shell-UID (uid 2000) process; Dirty Frag does not apply to this kernel.
+- A system update changes `uname -r` / build id and requires a new profile plus matching `quest3su.ko` / `ksud`.
 
 ## Add a kernel profile
 
@@ -40,7 +69,7 @@ The app resolves the same HOCON in profile-core and passes PRIV1 v2 to the nativ
 <details>
 <summary>Run the native binary with an exported profile</summary>
 
-Requires the Android NDK, `make`, Gradle, and ADB. For the UAR backend, push `root_payload`, `ksud` and `ksu_kmi` into `uar143466/` under the same work directory; for Dirty Frag, use the app (it creates the XFRM transform and stages artifacts).
+Requires the Android NDK, `make`, Gradle, and ADB. For the UAR backend, push `root_payload`, `ksud` and `ksu_kmi` into `uar143466/` under the same work directory. They come from the latest APK's `assets/uar143466/5.10/` (`root_payload`, `ksud`, `kmi`; rename `kmi` to `ksu_kmi`), and `ksud` must be the SukiSU-Nova build that embeds the matching `quest3su.ko`. For Dirty Frag, use the app (it creates the XFRM transform and stages artifacts).
 
 ```sh
 python3 build.py userspace
