@@ -461,15 +461,19 @@ static int read_self_capeff(unsigned long long *out)
 
 static int tf_write(const char *path, const char *s)
 {
-	int fd = open(path, O_WRONLY | O_CLOEXEC);
-	int rc;
+	char line[512];
+	int len = snprintf(line, sizeof(line), "%s\n", s);
+	int fd, rc;
+	if (len <= 0 || len >= (int)sizeof(line))
+		return -1;
+	fd = open(path, O_WRONLY | O_CLOEXEC);
 	if (fd < 0)
 		return -1;
-	rc = (int)write(fd, s, strlen(s));
+	rc = (int)write(fd, line, (size_t)len);
 	if (rc < 0 && errno == EEXIST)
-		rc = (int)strlen(s);
+		rc = len;
 	close(fd);
-	return rc == (int)strlen(s) ? 0 : -1;
+	return rc == len ? 0 : -1;
 }
 
 static size_t tf_drain_cpu(int cpu, unsigned char *buf, size_t cap)
