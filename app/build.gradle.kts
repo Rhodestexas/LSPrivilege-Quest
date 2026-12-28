@@ -112,10 +112,8 @@ android {
             optimization.enable = true
             vcsInfo.include = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName(if (keystoreFile != null) "release" else "debug")
-        }
-        debug {
-            signingConfig = signingConfigs.getByName(if (keystoreFile != null) "release" else "debug")
+            // Leave unsigned builds clearly marked; keep the release key out of debug APKs.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
     buildFeatures {
