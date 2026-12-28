@@ -7,5 +7,11 @@ build/
 target/
 .DS_Store
 __pycache__/
+*.apk
+*.apk.idsig
+*.aab
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pk8
